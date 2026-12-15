@@ -1,0 +1,54 @@
+name: Check token contribution visibility
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query token contribution summary
+        env:
+          SUMMARY_GITHUB_TOKEN: ${{ secrets.SUMMARY_GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          query = """
+          query {
+            viewer {
+              login
+              contributionsCollection {
+                contributionCalendar { totalContributions }
+                totalCommitContributions
+                totalPullRequestContributions
+                totalIssueContributions
+                restrictedContributionsCount
+              }
+            }
+          }
+          """
+          request = urllib.request.Request(
+              "https://api.github.com/graphql",
+              data=json.dumps({"query": query}).encode(),
+              headers={
+                  "Authorization": f"bearer {os.environ['SUMMARY_GITHUB_TOKEN']}",
+                  "Content-Type": "application/json",
+              },
+          )
+          with urllib.request.urlopen(request) as response:
+              viewer = json.load(response)["data"]["viewer"]
+          collection = viewer["contributionsCollection"]
+          print(json.dumps({
+              "login": viewer["login"],
+              "totalContributions": collection["contributionCalendar"]["totalContributions"],
+              "commitContributions": collection["totalCommitContributions"],
+              "pullRequestContributions": collection["totalPullRequestContributions"],
+              "issueContributions": collection["totalIssueContributions"],
+              "restrictedContributions": collection["restrictedContributionsCount"],
+          }))
+          PY
